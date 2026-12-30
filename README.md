@@ -119,6 +119,7 @@ All fixtures in [`fixtures/`](fixtures/) are synthetic and executed through the 
 
 - **Local default:** Static inspection, comparison, and report export perform **zero external network requests** (enforced in Playwright offline-mode tests).
 - **No persistent storage:** Submitted code, inspection history, and API credentials are **never** written to `localStorage`, `sessionStorage`, or cookies.
+- **Legacy storage cleanup:** Earlier versions stored data under `cv_key_v2` and `cv_hist_v2` in browser `localStorage`. On startup, v2 calls `localStorage.removeItem()` for both keys **without reading, logging, migrating, or transmitting their contents**, preserves all unrelated storage entries, and ignores unavailable or blocked storage. If you previously entered an OpenRouter API key in an older version of CodeVault AI, **revoke and rotate that key** in your OpenRouter dashboard because it was previously persisted in browser storage.
 - **No code execution:** User code, shell commands, and model responses are never executed or evaluated.
 - **Optional OpenRouter integration:**
   - Single supported endpoint (`https://openrouter.ai/api/v1/chat/completions`) and single model (`openai/gpt-4o-mini`).

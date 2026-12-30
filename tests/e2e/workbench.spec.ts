@@ -211,4 +211,65 @@ test.describe('CodeVault AI workbench E2E', () => {
     await page.locator('#load-fixture-btn').click();
     await expect(page.locator('#inspection-results')).toContainText('exceeds the 50,000-character limit');
   });
+
+  test('purges legacy localStorage keys on startup while preserving unrelated entries and staying offline', async ({
+    page,
+  }) => {
+    const externalRequests: string[] = [];
+    await page.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (url.startsWith('http://127.0.0.1:4173') || url.startsWith('data:') || url.startsWith('blob:')) {
+        await route.continue();
+      } else {
+        externalRequests.push(url);
+        await route.abort();
+      }
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem('cv_key_v2', 'sk-or-v1-synthetic-legacy-seed-0000');
+      window.localStorage.setItem('cv_hist_v2', JSON.stringify([{ lang: 'JS', preview: 'legacy' }]));
+      window.localStorage.setItem('unrelated_pref', 'preserve-this-value');
+
+      const reads: string[] = [];
+      const originalGetItem = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (this: Storage, key: string): string | null {
+        if (key === 'cv_key_v2' || key === 'cv_hist_v2') {
+          reads.push(key);
+        }
+        return originalGetItem.call(this, key);
+      };
+      (window as unknown as { __legacyReads: string[]; __origGetItem: typeof originalGetItem }).__legacyReads = reads;
+      (window as unknown as { __origGetItem: typeof originalGetItem }).__origGetItem = originalGetItem;
+    });
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'CodeVault AI' })).toBeVisible();
+
+    const remainingStorage = await page.evaluate(() => {
+      const win = window as unknown as {
+        __legacyReads: string[];
+        __origGetItem: (key: string) => string | null;
+      };
+      return {
+        legacyReadsDuringStartup: [...win.__legacyReads],
+        legacyKey: win.__origGetItem.call(window.localStorage, 'cv_key_v2'),
+        legacyHistory: win.__origGetItem.call(window.localStorage, 'cv_hist_v2'),
+        unrelated: win.__origGetItem.call(window.localStorage, 'unrelated_pref'),
+        count: window.localStorage.length,
+      };
+    });
+    expect(remainingStorage).toEqual({
+      legacyReadsDuringStartup: [],
+      legacyKey: null,
+      legacyHistory: null,
+      unrelated: 'preserve-this-value',
+      count: 1,
+    });
+
+    await page.locator('#tab-btn-advisory').click();
+    await expect(page.locator('#advisory-api-key')).toHaveValue('');
+    await expect(page.locator('#request-advisory-btn')).toBeDisabled();
+    expect(externalRequests).toEqual([]);
+  });
 });

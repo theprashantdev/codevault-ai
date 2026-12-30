@@ -10,6 +10,7 @@ import {
   SUPPORTED_LANGUAGES,
 } from '../core/constants';
 import { compareCode } from '../core/diff';
+import { purgeLegacyLocalStorage } from '../core/privacyMigration';
 import {
   buildExportFilename,
   serializeComparisonJson,
@@ -76,6 +77,9 @@ function updateCounter(
 }
 
 export function mountWorkbench(root: HTMLElement): void {
+  // Explicitly drop legacy v1 localStorage entries before rendering UI state.
+  purgeLegacyLocalStorage();
+
   clearChildren(root);
 
   const state: WorkbenchState = {
