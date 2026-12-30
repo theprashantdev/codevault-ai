@@ -96,6 +96,7 @@ test.describe('CodeVault AI workbench E2E', () => {
       });
     }
 
+    await page.locator('#tab-btn-compare').focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-btn-advisory')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Home');
