@@ -327,18 +327,29 @@ function inspectNode(node: Node, emit: (draft: RuleDraft) => void): void {
   }
 }
 
-export function runDeterministicRules(ast: Node, normalizedSource: string): Finding[] {
+export interface RuleRunResult {
+  findings: Finding[];
+  totalDetected: number;
+  truncated: boolean;
+}
+
+export function runDeterministicRulesWithMeta(
+  ast: Node,
+  normalizedSource: string,
+): RuleRunResult {
   const lines = normalizedSource.split('\n');
   const findings: Finding[] = [];
+  let totalDetected = 0;
   const stack: Node[] = [ast];
   const seen = new WeakSet<Node>();
 
-  while (stack.length > 0 && findings.length < MAX_FINDINGS_PER_REPORT) {
+  while (stack.length > 0) {
     const current = stack.pop();
     if (!current || seen.has(current)) continue;
     seen.add(current);
 
     inspectNode(current, (draft) => {
+      totalDetected += 1;
       if (findings.length >= MAX_FINDINGS_PER_REPORT) return;
       const location = toLocation(draft.loc, lines.length);
       findings.push({
@@ -382,8 +393,18 @@ export function runDeterministicRules(ast: Node, normalizedSource: string): Find
   });
 
   // Re-index stable sequential IDs after sorting.
-  return findings.map((finding, idx) => ({
+  const indexed = findings.map((finding, idx) => ({
     ...finding,
     id: `${finding.ruleId}-${idx + 1}-L${finding.location.line}C${finding.location.column}`,
   }));
+
+  return {
+    findings: indexed,
+    totalDetected,
+    truncated: totalDetected > MAX_FINDINGS_PER_REPORT,
+  };
+}
+
+export function runDeterministicRules(ast: Node, normalizedSource: string): Finding[] {
+  return runDeterministicRulesWithMeta(ast, normalizedSource).findings;
 }

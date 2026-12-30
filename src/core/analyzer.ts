@@ -13,7 +13,7 @@ import {
   STATIC_ANALYSIS_LIMITATIONS,
 } from './constants';
 import { parseSourceSafely } from './parser';
-import { runDeterministicRules } from './rules';
+import { runDeterministicRulesWithMeta } from './rules';
 import { normalizeLineEndings, validateSourceInput } from './validator';
 
 function buildSummary(
@@ -80,27 +80,36 @@ export function analyzeCode(
       sourceMetrics: validation.metrics,
       validationError: validation.error,
       summary: buildSummary([], 0, validation.metrics.bytes),
+      findingsTruncation: {
+        truncated: false,
+        limit: MAX_FINDINGS_PER_REPORT,
+        reportedCount: 0,
+        totalDetected: 0,
+        omittedCount: 0,
+      },
       findings: [],
       limitations: [...STATIC_ANALYSIS_LIMITATIONS],
     };
   }
 
   const parsed = parseSourceSafely(normalized, language);
-  const advisoryFindings = parsed.ast ? runDeterministicRules(parsed.ast, normalized) : [];
-  const allFindings = [...parsed.syntaxErrors, ...advisoryFindings].slice(
-    0,
-    MAX_FINDINGS_PER_REPORT,
-  );
-
-  // Keep factual syntax errors first, then order by line/column.
-  allFindings.sort((a, b) => {
-    if (a.kind !== b.kind) {
-      return a.kind === 'syntax-error' ? -1 : 1;
-    }
+  const sortedSyntaxErrors = [...parsed.syntaxErrors].sort((a, b) => {
     if (a.location.line !== b.location.line) return a.location.line - b.location.line;
     if (a.location.column !== b.location.column) return a.location.column - b.location.column;
     return a.ruleId.localeCompare(b.ruleId);
   });
+  const ruleResult = parsed.ast
+    ? runDeterministicRulesWithMeta(parsed.ast, normalized)
+    : { findings: [], totalDetected: 0, truncated: false };
+
+  const keptSyntaxErrors = sortedSyntaxErrors.slice(0, MAX_FINDINGS_PER_REPORT);
+  const remainingSlots = Math.max(0, MAX_FINDINGS_PER_REPORT - keptSyntaxErrors.length);
+  const keptAdvisoryFindings = ruleResult.findings.slice(0, remainingSlots);
+  const allFindings = [...keptSyntaxErrors, ...keptAdvisoryFindings];
+
+  const totalDetected = sortedSyntaxErrors.length + ruleResult.totalDetected;
+  const omittedCount = Math.max(0, totalDetected - allFindings.length);
+  const truncated = omittedCount > 0;
 
   const limitations = [...STATIC_ANALYSIS_LIMITATIONS];
   if (parsed.syntaxErrors.length > 0) {
@@ -108,9 +117,9 @@ export function analyzeCode(
       'Because syntax errors were encountered, advisory findings reflect best-effort error-recovery parsing and may be incomplete.',
     );
   }
-  if (parsed.syntaxErrors.length + advisoryFindings.length > MAX_FINDINGS_PER_REPORT) {
+  if (truncated) {
     limitations.push(
-      `Reported findings were capped at ${MAX_FINDINGS_PER_REPORT} to keep browser rendering responsive.`,
+      `Reported findings were truncated at ${MAX_FINDINGS_PER_REPORT} of ${totalDetected} detected findings (${omittedCount} omitted) to keep browser rendering responsive. Summary counts and filter totals reflect reported findings only.`,
     );
   }
 
@@ -128,6 +137,13 @@ export function analyzeCode(
     sourceMetrics: validation.metrics,
     validationError: null,
     summary: buildSummary(allFindings, validation.metrics.lines, validation.metrics.bytes),
+    findingsTruncation: {
+      truncated,
+      limit: MAX_FINDINGS_PER_REPORT,
+      reportedCount: allFindings.length,
+      totalDetected,
+      omittedCount,
+    },
     findings: allFindings,
     limitations,
   };

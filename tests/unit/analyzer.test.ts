@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyzeCode } from '../../src/core/analyzer';
-import { MAX_CODE_CHARACTERS, MAX_CODE_LINES } from '../../src/core/constants';
+import { MAX_CODE_CHARACTERS, MAX_CODE_LINES, MAX_FINDINGS_PER_REPORT } from '../../src/core/constants';
 import { detectLikelyUnsupportedLanguage } from '../../src/core/validator';
 
 const readFixture = (name: string): string =>
@@ -166,5 +166,59 @@ describe('analyzeCode', () => {
     expect(rules.has('security/javascript-url')).toBe(true);
     expect(rules.has('security/dom-sink-write')).toBe(true);
     expect(rules.has('security/unsafe-dom-html')).toBe(true);
+  });
+
+  it('does not mark exactly MAX_FINDINGS_PER_REPORT advisory findings as truncated', () => {
+    const exact = Array.from({ length: MAX_FINDINGS_PER_REPORT }, () => 'debugger;').join('\n');
+    const report = analyzeCode(exact, 'javascript', '2026-12-30T12:00:00.000Z');
+
+    expect(report.summary.totalFindings).toBe(MAX_FINDINGS_PER_REPORT);
+    expect(report.findings).toHaveLength(MAX_FINDINGS_PER_REPORT);
+    expect(report.findingsTruncation).toEqual({
+      truncated: false,
+      limit: MAX_FINDINGS_PER_REPORT,
+      reportedCount: MAX_FINDINGS_PER_REPORT,
+      totalDetected: MAX_FINDINGS_PER_REPORT,
+      omittedCount: 0,
+    });
+    expect(report.limitations.some((line) => /truncated/i.test(line))).toBe(false);
+  });
+
+  it('discloses truncation truthfully when advisory findings alone exceed MAX_FINDINGS_PER_REPORT', () => {
+    const overflowCount = 25;
+    const total = MAX_FINDINGS_PER_REPORT + overflowCount;
+    const snippet = Array.from({ length: total }, () => 'debugger;').join('\n');
+    const report = analyzeCode(snippet, 'javascript', '2026-12-30T12:00:00.000Z');
+
+    expect(report.summary.syntaxErrors).toBe(0);
+    expect(report.summary.totalFindings).toBe(MAX_FINDINGS_PER_REPORT);
+    expect(report.findings).toHaveLength(MAX_FINDINGS_PER_REPORT);
+    expect(report.findingsTruncation).toEqual({
+      truncated: true,
+      limit: MAX_FINDINGS_PER_REPORT,
+      reportedCount: MAX_FINDINGS_PER_REPORT,
+      totalDetected: total,
+      omittedCount: overflowCount,
+    });
+    expect(
+      report.limitations.some((line) =>
+        line.includes(`${MAX_FINDINGS_PER_REPORT} of ${total} detected findings (${overflowCount} omitted)`),
+      ),
+    ).toBe(true);
+  });
+
+  it('discloses truncation when syntax errors plus advisory findings exceed MAX_FINDINGS_PER_REPORT', () => {
+    const snippet =
+      'const dup = 1;\nconst dup = 2;\n' +
+      Array.from({ length: MAX_FINDINGS_PER_REPORT }, () => 'debugger;').join('\n');
+    const report = analyzeCode(snippet, 'javascript', '2026-12-30T12:00:00.000Z');
+
+    expect(report.summary.syntaxErrors).toBeGreaterThanOrEqual(1);
+    expect(report.findings).toHaveLength(MAX_FINDINGS_PER_REPORT);
+    expect(report.findingsTruncation.truncated).toBe(true);
+    expect(report.findingsTruncation.totalDetected).toBe(
+      report.summary.syntaxErrors + MAX_FINDINGS_PER_REPORT,
+    );
+    expect(report.findingsTruncation.omittedCount).toBe(report.summary.syntaxErrors);
   });
 });

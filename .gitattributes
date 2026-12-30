@@ -1,0 +1,2 @@
+# Synthetic padding fixture exceeding MAX_CODE_CHARACTERS (50,000 chars) for input-limit testing.
+fixtures/oversized-input.js linguist-generated=true

@@ -62,6 +62,14 @@ export interface InspectionSummary {
   bytesInspected: number;
 }
 
+export interface FindingsTruncation {
+  truncated: boolean;
+  limit: number;
+  reportedCount: number;
+  totalDetected: number;
+  omittedCount: number;
+}
+
 export type AnalysisStatus = 'clean' | 'findings' | 'syntax-error' | 'invalid-input';
 
 export interface InspectionReport {
@@ -82,6 +90,7 @@ export interface InspectionReport {
   };
   validationError: InputValidationError | null;
   summary: InspectionSummary;
+  findingsTruncation: FindingsTruncation;
   findings: Finding[];
   limitations: string[];
 }

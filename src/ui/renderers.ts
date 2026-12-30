@@ -19,6 +19,32 @@ function severityLabel(finding: Finding): string {
   return finding.severity;
 }
 
+/**
+ * Renders backtick-delimited inline code spans as safe <code> elements using textContent only.
+ */
+function buildFormattedText(
+  tag: 'div' | 'p' | 'span',
+  className: string,
+  text: string,
+): HTMLElement {
+  const node = el(tag, { className });
+  const parts = text.split(/(`[^`]+`)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part.length >= 3 && part.startsWith('`') && part.endsWith('`')) {
+      node.appendChild(
+        el('code', {
+          className: 'inline-code',
+          text: part.slice(1, -1),
+        }),
+      );
+    } else {
+      node.appendChild(document.createTextNode(part));
+    }
+  }
+  return node;
+}
+
 export function renderLimitations(container: HTMLElement, limitations: readonly string[]): void {
   clearChildren(container);
   const details = el('details', {
@@ -87,6 +113,20 @@ export function renderInspectionPanel(
       ],
     }),
   );
+
+  if (report.findingsTruncation.truncated) {
+    container.appendChild(
+      el('div', {
+        className: 'status-banner is-warning',
+        attrs: { role: 'alert', 'data-testid': 'findings-truncation-banner' },
+        children: [
+          el('span', {
+            text: `Findings truncated: showing ${report.findingsTruncation.reportedCount} of ${report.findingsTruncation.totalDetected} detected findings (${report.findingsTruncation.omittedCount} omitted; browser display limit is ${report.findingsTruncation.limit}). Summary counts and filter totals reflect reported findings only.`,
+          }),
+        ],
+      }),
+    );
+  }
 
   // Factual count strip (no arbitrary quality scores)
   container.appendChild(
@@ -225,8 +265,8 @@ export function renderInspectionPanel(
               }),
             ],
           }),
-          el('div', { className: 'finding-title', text: finding.title }),
-          el('p', { className: 'finding-desc', text: finding.description }),
+          buildFormattedText('div', 'finding-title', finding.title),
+          buildFormattedText('p', 'finding-desc', finding.description),
           finding.evidence
             ? el('code', { className: 'finding-evidence', text: finding.evidence })
             : null,
@@ -234,7 +274,7 @@ export function renderInspectionPanel(
             className: 'finding-rec',
             children: [
               el('strong', { text: 'Recommendation: ' }),
-              finding.recommendation,
+              buildFormattedText('span', '', finding.recommendation),
             ],
           }),
         ],
@@ -270,7 +310,7 @@ function renderDeltaColumn(
                 el('div', {
                   className: 'delta-item-head',
                   children: [
-                    el('span', { text: item.title }),
+                    buildFormattedText('span', '', item.title),
                     el('span', { className: 'delta-item-meta', text: item.locText }),
                   ],
                 }),
@@ -320,6 +360,27 @@ export function renderComparisonResults(
       }),
     );
     return;
+  }
+
+  if (report.before.findingsTruncation.truncated || report.after.findingsTruncation.truncated) {
+    const sides: string[] = [];
+    if (report.before.findingsTruncation.truncated) {
+      sides.push(
+        `Original (Before): ${report.before.findingsTruncation.reportedCount} of ${report.before.findingsTruncation.totalDetected}`,
+      );
+    }
+    if (report.after.findingsTruncation.truncated) {
+      sides.push(
+        `Revised (After): ${report.after.findingsTruncation.reportedCount} of ${report.after.findingsTruncation.totalDetected}`,
+      );
+    }
+    container.appendChild(
+      el('div', {
+        className: 'status-banner is-warning',
+        attrs: { role: 'alert', 'data-testid': 'compare-truncation-banner' },
+        text: `Findings truncated — deltas compare reported findings only (${sides.join('; ')}).`,
+      }),
+    );
   }
 
   container.appendChild(

@@ -31,6 +31,9 @@ test.describe('CodeVault AI workbench E2E', () => {
     await expect(page.locator('#inspection-results')).toContainText('deterministic advisory finding');
     await expect(page.locator('.finding-card').first()).toBeVisible();
 
+    // Verify backticks are rendered as <code> elements rather than raw markdown characters
+    await expect(page.locator('.finding-desc code.inline-code').first()).toBeVisible();
+
     // Click first finding to verify source line jump highlight
     await page.locator('.finding-card').first().click();
     await expect(page.locator('.code-line.is-active')).toHaveCount(1);
@@ -39,6 +42,27 @@ test.describe('CodeVault AI workbench E2E', () => {
     await page.getByRole('button', { name: /Warnings \(/ }).click();
     await expect(page.locator('.finding-card').first()).toBeVisible();
     await page.getByRole('button', { name: /All \(/ }).click();
+
+    // Capture clean desktop and mobile screenshots before download feedback
+    if (testInfo.project.name === 'desktop-chromium') {
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, 'desktop-inspect.png'),
+        fullPage: true,
+      });
+    } else {
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(hasOverflow).toBe(false);
+      const langSelectBox = await page.locator('#inspect-language').boundingBox();
+      const fixtureSelectBox = await page.locator('#inspect-fixture').boundingBox();
+      expect(langSelectBox?.width ?? 0).toBeGreaterThan(250);
+      expect(fixtureSelectBox?.width ?? 0).toBeGreaterThan(250);
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, 'mobile-inspect.png'),
+        fullPage: true,
+      });
+    }
 
     // Export buttons enabled and trigger download
     const downloadPromise = page.waitForEvent('download');
@@ -53,23 +77,6 @@ test.describe('CodeVault AI workbench E2E', () => {
       cookie: document.cookie,
     }));
     expect(storageState).toEqual({ local: 0, session: 0, cookie: '' });
-
-    // Capture real screenshot for desktop and mobile projects
-    if (testInfo.project.name === 'desktop-chromium') {
-      await page.screenshot({
-        path: resolve(SCREENSHOT_DIR, 'desktop-inspect.png'),
-        fullPage: true,
-      });
-    } else {
-      const hasOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth + 1,
-      );
-      expect(hasOverflow).toBe(false);
-      await page.screenshot({
-        path: resolve(SCREENSHOT_DIR, 'mobile-inspect.png'),
-        fullPage: true,
-      });
-    }
 
     expect(externalRequests).toEqual([]);
   });
@@ -94,11 +101,22 @@ test.describe('CodeVault AI workbench E2E', () => {
         path: resolve(SCREENSHOT_DIR, 'desktop-compare.png'),
         fullPage: true,
       });
+    } else {
+      const hasCompareOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(hasCompareOverflow).toBe(false);
     }
 
     await page.locator('#tab-btn-compare').focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('#tab-btn-advisory')).toHaveAttribute('aria-selected', 'true');
+    if (testInfo.project.name === 'mobile-chromium') {
+      const hasAdvisoryOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(hasAdvisoryOverflow).toBe(false);
+    }
     await page.keyboard.press('Home');
     await expect(page.locator('#tab-btn-inspect')).toHaveAttribute('aria-selected', 'true');
   });
@@ -271,5 +289,19 @@ test.describe('CodeVault AI workbench E2E', () => {
     await expect(page.locator('#advisory-api-key')).toHaveValue('');
     await expect(page.locator('#request-advisory-btn')).toBeDisabled();
     expect(externalRequests).toEqual([]);
+  });
+
+  test('discloses truncation visibly when advisory findings exceed 200', async ({ page }) => {
+    await page.goto('/');
+    const snippet = Array.from({ length: 212 }, () => 'debugger;').join('\n');
+    await page.locator('#inspect-language').selectOption('javascript');
+    await page.locator('#code-input').fill(snippet);
+    await page.locator('#run-inspect-btn').click();
+
+    await expect(page.locator('[data-testid="findings-truncation-banner"]')).toBeVisible();
+    await expect(page.locator('[data-testid="findings-truncation-banner"]')).toContainText(
+      'showing 200 of 212 detected findings (12 omitted',
+    );
+    await expect(page.locator('#viewer-meta')).toContainText('200 of 212 findings linked (truncated)');
   });
 });

@@ -117,4 +117,24 @@ describe('workbench integration (jsdom)', () => {
     expect(consentBox.checked).toBe(false);
     expect(requestBtn.disabled).toBe(true);
   });
+
+  it('renders a visible truncation alert banner and formats inline code safely when >200 findings are detected', async () => {
+    const { document } = await setupWorkbench();
+    const textarea = document.getElementById('code-input') as HTMLTextAreaElement;
+    const langSelect = document.getElementById('inspect-language') as HTMLSelectElement;
+    const inspectBtn = document.getElementById('run-inspect-btn') as HTMLButtonElement;
+
+    langSelect.value = 'javascript';
+    textarea.value = Array.from({ length: 212 }, () => 'debugger;').join('\n');
+    inspectBtn.click();
+
+    const banner = document.querySelector('[data-testid="findings-truncation-banner"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('showing 200 of 212 detected findings (12 omitted');
+    expect(document.getElementById('viewer-meta')?.textContent).toContain('200 of 212 findings linked (truncated)');
+
+    const firstDesc = document.querySelector('.finding-desc');
+    expect(firstDesc?.querySelector('code.inline-code')?.textContent).toBe('debugger');
+    expect(firstDesc?.textContent).not.toContain('`');
+  });
 });

@@ -65,6 +65,13 @@ export function serializeReportMarkdown(
     '',
   ];
 
+  if (report.findingsTruncation.truncated) {
+    lines.push(
+      `> **Findings truncated:** Showing ${report.findingsTruncation.reportedCount} of ${report.findingsTruncation.totalDetected} detected findings (${report.findingsTruncation.omittedCount} omitted; browser display limit is ${report.findingsTruncation.limit}). Counts above reflect reported findings only.`,
+      '',
+    );
+  }
+
   if (report.validationError) {
     lines.push('## Validation Error', '', `- **${report.validationError.code}:** ${report.validationError.message}`);
     if (report.validationError.details) {

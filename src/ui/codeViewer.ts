@@ -43,7 +43,15 @@ export function createCodeViewer(container: HTMLElement): CodeViewerHandle {
     if (target) {
       target.classList.add('is-active');
       currentActiveLine = lineNumber;
-      target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      const offsetWithinViewer =
+        target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+      const desiredTop = Math.max(
+        0,
+        container.scrollTop + offsetWithinViewer - container.clientHeight / 2 + target.clientHeight / 2,
+      );
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: desiredTop, behavior: 'smooth' });
+      }
     }
   }
 

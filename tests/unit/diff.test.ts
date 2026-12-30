@@ -65,4 +65,16 @@ describe('computeLineDiff and compareCode', () => {
     expect(result.findingDelta.persisted).toHaveLength(1);
     expect(result.findingDelta.added).toHaveLength(0);
   });
+
+  it('discloses truncation in comparison limitations when either snippet hits MAX_FINDINGS_PER_REPORT', () => {
+    const before = Array.from({ length: 210 }, () => 'debugger;').join('\n');
+    const after = 'export const clean = 1;\n';
+    const result = compareCode(before, after, 'javascript', '2026-12-30T12:00:00.000Z');
+
+    expect(result.before.findingsTruncation.truncated).toBe(true);
+    expect(result.after.findingsTruncation.truncated).toBe(false);
+    expect(
+      result.limitations.some((line) => line.includes('Original (Before): 200 of 210')),
+    ).toBe(true);
+  });
 });
