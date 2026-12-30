@@ -349,7 +349,10 @@ export function mountWorkbench(root: HTMLElement): void {
     text: 'Copy summary',
     attrs: { type: 'button', disabled: true },
   });
-  const exportFeedback = el('span', { id: 'export-feedback', className: 'panel-meta' });
+  const exportFeedback = el('span', {
+    id: 'export-feedback',
+    className: 'panel-meta export-feedback',
+  });
 
   const resultsBody = el('div', {
     id: 'inspection-results',
@@ -381,8 +384,9 @@ export function mountWorkbench(root: HTMLElement): void {
           el('h2', { className: 'panel-title', text: 'Inspection Report' }),
           el('div', {
             className: 'export-bar',
-            children: [exportFeedback, exportJsonBtn, exportMdBtn, copySummaryBtn],
+            children: [exportJsonBtn, exportMdBtn, copySummaryBtn],
           }),
+          exportFeedback,
         ],
       }),
       resultsBody,
@@ -754,7 +758,9 @@ export function mountWorkbench(root: HTMLElement): void {
     viewerCountMeta.textContent =
       report.status === 'invalid-input'
         ? 'Input rejected'
-        : `${report.summary.totalFindings} finding${report.summary.totalFindings === 1 ? '' : 's'} linked`;
+        : report.findingsTruncation.truncated
+          ? `${report.findingsTruncation.reportedCount} of ${report.findingsTruncation.totalDetected} findings linked (truncated)`
+          : `${report.summary.totalFindings} finding${report.summary.totalFindings === 1 ? '' : 's'} linked`;
 
     if (report.status === 'invalid-input') {
       codeViewer.clear();
@@ -796,6 +802,10 @@ export function mountWorkbench(root: HTMLElement): void {
     const r = state.lastReport;
     if (r.status === 'invalid-input') {
       announce(`Inspection rejected: ${r.validationError?.message ?? 'invalid input'}`);
+    } else if (r.findingsTruncation.truncated) {
+      announce(
+        `Inspection complete: showing ${r.findingsTruncation.reportedCount} of ${r.findingsTruncation.totalDetected} detected findings (${r.findingsTruncation.omittedCount} omitted due to display limit).`,
+      );
     } else {
       announce(
         `Inspection complete: ${r.summary.syntaxErrors} syntax errors and ${r.summary.advisoryFindings} advisory findings.`,

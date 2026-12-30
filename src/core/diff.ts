@@ -244,6 +244,22 @@ export function compareCode(
       `Line diff was omitted because combined snippet length exceeded ${MAX_DIFF_LINES_COMBINED} lines.`,
     );
   }
+  if (before.findingsTruncation.truncated || after.findingsTruncation.truncated) {
+    const truncatedSides: string[] = [];
+    if (before.findingsTruncation.truncated) {
+      truncatedSides.push(
+        `Original (Before): ${before.findingsTruncation.reportedCount} of ${before.findingsTruncation.totalDetected}`,
+      );
+    }
+    if (after.findingsTruncation.truncated) {
+      truncatedSides.push(
+        `Revised (After): ${after.findingsTruncation.reportedCount} of ${after.findingsTruncation.totalDetected}`,
+      );
+    }
+    limitations.push(
+      `Finding deltas compare reported findings only because findings were truncated (${truncatedSides.join('; ')}).`,
+    );
+  }
   limitations.push(
     'Finding comparison matches findings by rule ID and trimmed line evidence; line edits that alter formatting or wrap expressions may appear as resolved + added.',
   );
