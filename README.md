@@ -1,18 +1,68 @@
 # CodeVault AI
 
-A local-first, privacy-conscious browser workbench for deterministic **JavaScript (ES/JSX)** and **TypeScript (TS/TSX)** static inspection and before/after snippet comparison.
+**Local-first JavaScript & TypeScript static inspection workbench — inspect syntax errors, jump to line-linked AST findings, compare before/after snippets, and export JSON or Markdown reports directly in your browser.**
 
-CodeVault AI runs entirely in the browser with **no API key required** for inspection, comparison, line-linked findings, or report export. An optional, consent-gated **OpenRouter** advisory tab is available if you explicitly choose to send a snippet using your own in-memory API key.
+**[Live Demo](https://codevault-ai-nu.vercel.app/)** · **[1-Minute Walkthrough](#credential-free-walkthrough-1-minute)** · **[Source](https://github.com/theprashantdev/codevault-ai)** · **[Architecture](#architecture)** · **[Rules](#supported-languages--capabilities)** · **[Limitations](#explicit-limitations)**
 
-## Purpose
+No API key, backend server, or account required for inspection, comparison, line-linked findings, or report exports. CodeVault AI is a focused static inspection workbench — **not** an AI chatbot, scoring dashboard, or comprehensive security scanner.
 
-CodeVault AI is designed as a focused developer inspection workbench rather than a generic chatbot or arbitrary code-scoring dashboard:
+![Animated walkthrough of CodeVault AI loading a synthetic JavaScript fixture, highlighting line 16 for eval() in the Annotated Source Preview, filtering warnings, and comparing before/after snippets with a unified diff](docs/media/demo-walkthrough.gif)
 
-- Inspect syntax errors and deterministic static-analysis findings locally in the browser.
-- Jump directly from any finding to its 1-indexed `line:column` location in an inert, line-numbered source preview.
-- Compare original and revised snippets with a unified line diff and finding deltas (`Resolved`, `Added`, `Persisted`).
-- Export structured inspection reports as JSON or Markdown (plus comparison JSON and clipboard copy).
-- Optionally request advisory notes from OpenRouter (`openai/gpt-4o-mini`) behind explicit consent, strict schema validation, and in-memory-only credentials.
+---
+
+## Screenshots
+
+Every image below is captured directly from the built application in Playwright Chromium with zero fabricated UI.
+
+### Desktop — Inspection & Line-Linked Findings
+
+![CodeVault AI desktop Inspect view showing the source editor, Annotated Source Preview with line 16 eval() highlighted, factual counts (0 syntax errors, 7 warnings, 3 info notes, 26 lines inspected), severity filters, and structured finding cards](docs/media/desktop-inspect.png)
+
+### Desktop — Before / After Comparison & Finding Delta
+
+![CodeVault AI desktop Compare view showing original and revised snippets alongside 6 resolved findings, 1 added finding, 0 persisted findings, and summary line delta counts (+12 / -7)](docs/media/desktop-compare.png)
+
+<table>
+  <tr>
+    <td width="64%" valign="top">
+      <img src="docs/media/desktop-advisory.png" alt="CodeVault AI optional AI advisory tab showing explicit external data-flow disclosure, in-memory-only API key field, unchecked consent checkbox, and disabled submit button" />
+      <br /><sub><strong>Optional AI Advisory (consent-gated):</strong> disabled by default; explicit consent and an in-memory-only key are required before any external request leaves your browser.</sub>
+    </td>
+    <td width="36%" valign="top">
+      <img src="docs/media/mobile-inspect.png" alt="CodeVault AI mobile layout at 390x844 showing unclipped full-width language and fixture selectors, toolbar controls, source editor, and Annotated Source Preview with zero horizontal overflow" />
+      <br /><sub><strong>Mobile (390×844):</strong> full-width selectors, zero clipping, zero horizontal overflow across tabs.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Credential-Free Walkthrough (~1 Minute)
+
+Open the **[live workbench](https://codevault-ai-nu.vercel.app/)** (or run `npm ci && npm run dev` locally):
+
+1. Leave the **AI Advisory (Optional)** tab unused — local inspection and comparison make zero external requests.
+2. In **Inspect**, select **Static-analysis findings (JS)** from **Sample fixture** and click **Load**.
+3. Review the factual counts (`0` syntax errors, `7` warnings, `3` info notes, `26` lines inspected) — no arbitrary numeric quality scores are generated.
+4. Click any finding card (for example, `eval()` at Line 16) to scroll and highlight that exact line inside **Annotated Source Preview**.
+5. Filter findings by **Syntax**, **Warnings**, or **Info**, then click **Export JSON**, **Export Markdown**, or **Copy summary**.
+6. Switch to **Compare** (click or press `ArrowRight`), click **Load before/after sample**, and inspect **Resolved in After**, **Added in After**, **Persisted**, and the **Unified Line Diff**.
+7. Test edge-case fixtures: **Syntax error (TypeScript)**, **Unsupported input (Python)**, **Oversized input (>50k chars)**, and **Hostile HTML-like strings** (rendered inertly via `textContent`).
+
+---
+
+## Deterministic Local Analysis vs. Optional AI Advisory
+
+| Capability | Deterministic Local Analysis (Default) | Optional AI Advisory (Opt-In) |
+| --- | --- | --- |
+| **Execution location** | 100% inside your browser tab | Browser sends current snippet to `openrouter.ai` |
+| **API key / credentials** | **None required** | Your own OpenRouter key (memory only, never saved) |
+| **External network calls** | **Zero** (verified in offline Playwright tests) | Only after checking explicit consent + clicking submit |
+| **Output predictability** | Reproducible `@babel/parser` AST + 13 fixed rules | Probabilistic LLM output (`openai/gpt-4o-mini`), treated as untrusted text |
+| **What it does** | Syntax errors with 1-indexed `line:column`, syntactic/pattern advisories, before/after finding deltas, report export | Informal follow-up observations & checks validated against a strict JSON schema |
+| **Truncation honesty** | Discloses display cap (`200` findings) with exact detected & omitted counts in UI, JSON, Markdown, and comparisons | 25s timeout, strict 32 KB response cap, explicit error states |
+
+---
 
 ## Architecture
 
@@ -28,7 +78,7 @@ flowchart TD
 
     Inspect --> Validate["Input Validator (validator.ts)"]
     Validate --> Parser["@babel/parser (JS/JSX/TS/TSX)"]
-    Parser --> Rules["Deterministic AST Rules (rules.ts)"]
+    Parser --> Rules["Deterministic AST Rules (rules.ts)\n(counts total matches, discloses >200 truncation)"]
     Rules --> SafeDOM["Safe DOM Renderers (dom.ts, codeViewer.ts, renderers.ts)"]
 
     Compare --> Inspect
@@ -38,7 +88,9 @@ flowchart TD
     OR -->|"Strict JSON schema + size validation"| SafeDOM
 ```
 
-All user-submitted code and any optional provider output are rendered strictly through `document.createElement()` and `textContent`. Neither `innerHTML` nor dynamic code execution is used.
+All user-submitted code, inline code tokens, and optional provider output are rendered strictly through `document.createElement()` and `textContent`. Neither `innerHTML` nor dynamic code execution is used.
+
+---
 
 ## Supported Languages & Capabilities
 
@@ -67,6 +119,8 @@ Inputs that appear to be unsupported languages (such as Python, SQL, Go, Rust, C
 | `language/no-with` | Advisory (`warning`) | Discouraged `with` statements |
 | `errors/empty-catch` | Advisory (`warning`) | Empty `catch` blocks that swallow errors |
 
+---
+
 ## Requirements & Installation
 
 - **Node.js:** `>=22.22.2` (verified in CI on Node 22)
@@ -92,28 +146,24 @@ npm run audit:deps       # npm dependency audit
 npm run verify           # typecheck + lint + test + build
 ```
 
-## Credential-Free Walkthrough
+To regenerate media assets locally on Linux/macOS with Playwright Chromium and `ffmpeg` installed, run `node scripts/capture-media.mjs` after `npm run build`.
 
-1. Start the app (`npm run dev` or `npm run preview`).
-2. Leave the **AI Advisory (Optional)** tab unused — no API key is needed.
-3. In **Inspect**, select **Static-analysis findings (JS)** from the sample fixture dropdown and click **Load**.
-4. Review the factual counts (syntax errors, warnings, info notes, lines inspected) and click any finding card to highlight and scroll to its exact line in **Annotated Source Preview**.
-5. Export the structured report via **Export JSON** or **Export Markdown**.
-6. Switch to **Compare** (mouse or `ArrowRight` key), click **Load before/after sample**, and inspect the **Resolved in After**, **Added in After**, and **Unified Line Diff** views.
-7. Try edge-case fixtures (**Syntax error (TypeScript)**, **Unsupported input (Python)**, **Oversized input (>50k chars)**, and **Hostile HTML-like strings**).
+---
 
 ## Version-Controlled Fixtures
 
 All fixtures in [`fixtures/`](fixtures/) are synthetic and executed through the real analysis pipeline — no results are hardcoded:
 
-- `valid-control.ts` — Clean TypeScript module (0 findings)
-- `valid-javascript.js` — Clean JavaScript ESM module (0 findings)
+- `valid-control.ts` — Clean TypeScript module (`0` findings)
+- `valid-javascript.js` — Clean JavaScript ESM module (`0` findings)
 - `syntax-error.ts` — TypeScript syntax error
 - `static-findings.js` — Deterministic advisory rules demo
 - `compare-before.js` / `compare-after.js` — Before/after refactor comparison pair
 - `unsupported-python.txt` — Unsupported language rejection check
-- `oversized-input.js` — >50,000-character input limit check
+- `oversized-input.js` — `>50,000`-character synthetic padding fixture for input-limit testing (marked `linguist-generated=true` in `.gitattributes` so repository language statistics reflect actual source code without hiding genuine HTML)
 - `hostile-html.js` — Hostile HTML/script strings that must stay inert
+
+---
 
 ## Privacy & Security Boundaries
 
@@ -129,14 +179,25 @@ All fixtures in [`fixtures/`](fixtures/) are synthetic and executed through the 
   - Redacts supplied keys and `sk-or-` tokens from error messages.
 - **CSP headers:** Configured via both `index.html` and `vercel.json` (`default-src 'self'`, `script-src 'self'`, `connect-src 'self' https://openrouter.ai`).
 
+---
+
 ## Explicit Limitations
 
 - Does **not** perform full TypeScript type checking, cross-file module resolution, or taint/data-flow analysis.
 - Does **not** prove code correctness, security, absence of vulnerabilities, or runtime performance.
 - Does **not** support languages outside JavaScript (ES/JSX) and TypeScript (TS/TSX).
+- Reported findings are capped at `200` to keep browser rendering responsive; when exceeded, truncation and exact omitted counts are explicitly disclosed in the Inspect UI, Compare UI, JSON report (`findingsTruncation`), Markdown report, and viewer metadata.
+- Annotated Source Preview renders up to the first `600` lines (explicitly disclosed when exceeded).
 - Pattern-based rules may produce false positives (for example, `console.log` in intended CLI scripts or quoted literals in test fixtures).
 - Line-based finding deltas match by `(kind, ruleId, trimmed line evidence)`; formatting edits on a line may appear as resolved + added.
-- Browser E2E tests and generated screenshots run on Linux in GitHub Actions (`workbench-screenshots` artifact).
+- Browser E2E tests and screenshots run on Linux in GitHub Actions (`workbench-screenshots` artifact).
+
+---
+
+## Verification & Social Preview
+
+- **CI (`main` baseline):** [CI Run #52752251390](https://github.com/theprashantdev/codevault-ai/actions/runs/52752251390) (`35` unit/integration tests + `12` Playwright desktop/mobile E2E tests + `npm audit` + secret scan passed on Node 22).
+- **Social-sharing preview image:** [`docs/media/social-preview.png`](docs/media/social-preview.png) (`1280×640`, generated directly from the rendered workbench screenshot).
 
 ## License
 
