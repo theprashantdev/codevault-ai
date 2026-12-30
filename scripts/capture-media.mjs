@@ -44,7 +44,9 @@ try {
     await page.locator('#inspect-fixture').selectOption('static-findings-js');
     await page.locator('#load-fixture-btn').click();
     await page.locator('.finding-card').filter({ hasText: 'eval()' }).first().click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(450);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(150);
     await page.screenshot({ path: resolve(OUT_DIR, 'desktop-inspect-hero.png'), fullPage: false });
 
     await page.locator('#tab-btn-compare').click();
@@ -69,7 +71,9 @@ try {
     await mobilePage.locator('#inspect-fixture').selectOption('static-findings-js');
     await mobilePage.locator('#load-fixture-btn').click();
     await mobilePage.locator('.finding-card').first().click();
-    await mobilePage.waitForTimeout(250);
+    await mobilePage.waitForTimeout(400);
+    await mobilePage.evaluate(() => window.scrollTo(0, 0));
+    await mobilePage.waitForTimeout(150);
     await mobilePage.screenshot({ path: resolve(OUT_DIR, 'mobile-inspect.png'), fullPage: false });
     await mobileCtx.close();
 
